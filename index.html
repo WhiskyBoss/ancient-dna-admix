@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>古 DNA 混合模型 Ancient DNA Admixture</title>
+<style>
+:root{--bg:#120e1c;--panel:#1b1530;--panel2:#231b3d;--ink:#efeaf8;--mut:#b3a6cf;--acc:#c792ea;--acc2:#7ee0c3;--warn:#ffb86b;--line:#382c5c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 520px at 15% -10%,#33235e,var(--bg));color:var(--ink);line-height:1.55}
+header{padding:28px 18px 8px;max-width:1140px;margin:auto}h1{margin:0;font-size:clamp(26px,5vw,42px)}h1 .en{color:var(--acc);font-size:.55em;display:block;letter-spacing:.14em;text-transform:uppercase}
+.sub{color:var(--mut);max-width:800px}.wrap{max-width:1140px;margin:auto;padding:14px 18px 40px;display:grid;grid-template-columns:350px 1fr;gap:16px}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.card h2{margin:0 0 10px;font-size:17px;color:var(--acc2)}label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--acc)}
+select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#140f26;color:var(--ink);padding:9px 12px;width:100%}
+button{cursor:pointer;background:var(--acc);color:#20093a;font-weight:700;border:none;margin-top:10px}button.ghost{background:#140f26;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin:7px 0}.chk input{accent-color:var(--acc2);width:18px;height:18px}.chk .sw{width:14px;height:14px;border-radius:4px;flex:none}
+canvas{width:100%;height:auto;display:block;border-radius:12px;background:#0d0a1a;border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}.stat{background:#140f26;border:1px solid var(--line);border-radius:12px;padding:10px}.stat .v{font-size:20px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}.stat .k{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600}
+tr.best td{color:var(--acc2);font-weight:700}.note{font-size:13px;color:var(--mut)}code{background:#0d0a1a;padding:1px 6px;border-radius:6px;color:var(--acc2)}
+.stack{display:flex;height:30px;border-radius:9px;overflow:hidden;border:1px solid var(--line);margin:6px 0 2px}.stack div{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#140f26;min-width:0;overflow:hidden;white-space:nowrap;transition:width .3s}
+.lab{font-size:12px;color:var(--mut)}footer{max-width:1140px;margin:auto;padding:0 18px 34px;color:var(--mut);font-size:13px;border-top:1px solid var(--line)}
+.sig{color:var(--acc2);font-weight:700}.nsig{color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+<h1>古 DNA 混合模型<span class="en">Ancient DNA Admixture</span></h1>
+<p class="sub">青銅時代歐洲人的祖源常被寫成「狩獵採集者 + 早期農民 + 草原牧民」的混合。這頁用等位基因頻率做 qpAdm 風格的玩具模型：以受限最小平方法（權重 ≥ 0、總和 = 1）估計混合比例，計算 f<sub>3</sub>/f<sub>4</sub> 統計量，並比較競爭的祖源圖模型哪個真的 fits。</p>
+</header>
+<div class="wrap">
+<section class="card" aria-label="控制面板">
+<h2>🧬 目標族群的真實祖源（模擬）</h2>
+<div id="trueSliders"></div>
+<label>SNP 數量 <b id="nSnpV"></b></label>
+<input type="range" id="nSnp" min="200" max="8000" step="200" value="3000">
+<label>抽樣噪聲（每 SNP 標準差） <b id="noiseV"></b></label>
+<input type="range" id="noise" min="0" max="0.05" step="0.005" value="0.015">
+<button id="regen">🎲 重新模擬基因組（換種子）</button>
+<h2 style="margin-top:22px">🔬 模型使用的來源族群</h2>
+<div id="sourceChecks"></div>
+<p class="note">勾選 2–4 個來源。故意漏掉真實來源（例如拿掉草原牧民），看殘差與 f<sub>4</sub> 如何暴露模型錯誤；或加入無關來源，看權重是否自動歸零。</p>
+<label>f<sub>4</sub> 檢定：f<sub>4</sub>(目標, A; B, 外群)</label>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="f4a"></select><select id="f4b"></select></div>
+</section>
+<section>
+<div class="card">
+<h2>📊 估計混合比例（受限最小平方 + 區塊刀切法標準誤）</h2>
+<div class="lab">真實比例</div><div class="stack" id="trueStack"></div>
+<div class="lab" style="margin-top:10px">模型估計</div><div class="stack" id="estStack"></div>
+<div id="weightTable" style="margin-top:12px"></div>
+<div class="stats">
+<div class="stat"><div class="v" id="stRmse">—</div><div class="k">擬合 RMSE（頻率單位）</div></div>
+<div class="stat"><div class="v" id="stChi">—</div><div class="k">χ² / 自由度（≈1 為佳）</div></div>
+<div class="stat"><div class="v" id="stF3">—</div><div class="k" id="stF3lab">f₃(目標; 來源1, 來源2)</div></div>
+<div class="stat"><div class="v" id="stF4">—</div><div class="k" id="stF4lab">f₄ Z 分數</div></div>
+</div>
+<p class="note" id="verdict"></p>
+</div>
+<div class="card" style="margin-top:16px">
+<h2>🎯 觀測 vs 擬合等位基因頻率（每點一個 SNP）</h2>
+<canvas id="scatter" width="720" height="420"></canvas>
+<p class="note">點貼近對角線 = 模型能重現目標頻率；系統性偏離（雲團彎曲或散開）= 缺了某個祖源成分。</p>
+</div>
+<div class="card" style="margin-top:16px">
+<h2>🏆 競爭模型比較（AIC 式分數，越低越好）</h2>
+<div id="modelTable"></div>
+<p class="note">分數 = n·ln(RSS/n) + 2k。真實 qpAdm 用 f<sub>4</sub> 矩陣與外群做正式檢定；這裡是教學簡化版（示意模型），但受限最佳化與模型選擇的邏輯相同。</p>
+</div>
+</section>
+</div>
+<footer>
+<p><strong>免責聲明：</strong>本頁為非營利教育用途。所有族群、等位基因頻率與比例皆為<strong>示意資料／教學模型</strong>（qpAdm-style toy），族群名稱僅借用文獻常見標籤說明概念，非真實古 DNA 資料或研究結論。</p>
+</footer>
+<script>
+(function(){
+"use strict";
+var POPS=[
+ {id:"whg",name:"西方狩獵採集者 WHG",drift:0.16,color:"#7ee0c3"},
+ {id:"eef",name:"早期歐洲農民 EEF",drift:0.13,color:"#ffd166"},
+ {id:"steppe",name:"草原牧民 Steppe",drift:0.15,color:"#ff8fa3"},
+ {id:"chg",name:"高加索狩獵採集者 CHG",drift:0.17,color:"#c792ea"},
+ {id:"iran",name:"伊朗新石器 Iran_N",drift:0.18,color:"#8ab6ff"},
+ {id:"ane",name:"古北歐亞人 ANE",drift:0.20,color:"#ffb86b"}
+];
+var OUTGROUP={id:"out",name:"外群 Outgroup",drift:0.30,color:"#888"};
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function randn(rng){var u=0,v=0;while(u===0)u=rng();while(v===0)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+// Simulate source allele frequencies: ancestral p, then drift per population
+function simulateSources(nSnp,seed){
+ var rng=mulberry32(seed==null?7:seed);
+ var freqs={};
+ var all=POPS.concat([OUTGROUP]);
+ all.forEach(function(p){freqs[p.id]=new Float64Array(nSnp);});
+ for(var s=0;s<nSnp;s++){
+   var anc=clamp(0.5+randn(rng)*0.22,0.03,0.97);
+   all.forEach(function(p){
+     var sd=p.drift*Math.sqrt(anc*(1-anc))*2;
+     freqs[p.id][s]=clamp(anc+randn(rng)*sd,0.001,0.999);
+   });
+ }
+ return freqs;
+}
+function makeTarget(freqs,trueWeights,noise,seed){
+ var ids=Object.keys(freqs).filter(function(id){return id!=="out";});
+ var n=freqs[ids[0]].length,out=new Float64Array(n),rng=mulberry32(seed==null?99:seed);
+ for(var s=0;s<n;s++){
+   var v=0;ids.forEach(function(id){v+=(trueWeights[id]||0)*freqs[id][s];});
+   out[s]=clamp(v+(noise?randn(rng)*noise:0),0.001,0.999);
+ }
+ return out;
+}
+function mean(a){var s=0;for(var i=0;i<a.length;i++)s+=a[i];return s/a.length;}
+function f3(t,a,b){var s=0;for(var i=0;i<t.length;i++)s+=(t[i]-a[i])*(t[i]-b[i]);return s/t.length;}
+function f4(a,b,c,d){var s=0;for(var i=0;i<a.length;i++)s+=(a[i]-b[i])*(c[i]-d[i]);return s/a.length;}
+// Block jackknife SE for a statistic fn(idxArray)->value computed on blocks
+function jackknifeSE(n,nBlocks,statFn){
+ var vals=[],blockSize=Math.ceil(n/nBlocks);
+ for(var b=0;b<nBlocks;b++){
+   var idx=[];for(var i=0;i<n;i++)if(Math.floor(i/blockSize)!==b)idx.push(i);
+   vals.push(statFn(idx));
+ }
+ var m=mean(vals),ss=0;
+ vals.forEach(function(v){ss+=(v-m)*(v-m);});
+ return Math.sqrt((nBlocks-1)*ss/nBlocks); // delete-block jackknife
+}
+function sub(arr,idx){var o=new Float64Array(idx.length);idx.forEach(function(v,i){o[i]=arr[v];});return o;}
+function solveLinear(A,b){ // Gaussian elimination with partial pivoting
+ var n=b.length,M=A.map(function(row,i){return row.concat([b[i]]);});
+ for(var col=0;col<n;col++){
+   var piv=col;for(var r=col+1;r<n;r++)if(Math.abs(M[r][col])>Math.abs(M[piv][col]))piv=r;
+   if(Math.abs(M[piv][col])<1e-12)return null;
+   var tmp=M[col];M[col]=M[piv];M[piv]=tmp;
+   for(var r2=0;r2<n;r2++){if(r2===col)continue;var f=M[r2][col]/M[col][col];
+     for(var c=col;c<=n;c++)M[r2][c]-=f*M[col][c];}
+ }
+ return M.map(function(row,i){return row[n]/row[i];});
+}
+// Constrained LS: min ||t - S w||^2, w>=0, sum w=1. Active-set by subset enumeration (k<=6).
+function fitAdmixture(target,sourceFreqs){
+ var k=sourceFreqs.length,n=target.length;
+ if(k===1)return {weights:[1],rss:rssOf(target,sourceFreqs,[1]),fitted:fittedOf(sourceFreqs,[1])};
+ var best=null;
+ for(var mask=1;mask<(1<<k);mask++){
+   var idx=[];for(var i=0;i<k;i++)if(mask&(1<<i))idx.push(i);
+   var m=idx.length,wSub;
+   if(m===1){wSub=[1];}
+   else{
+     // KKT system [2 S'S, 1; 1', 0][w;lambda]=[2 S't;1]
+     var A=[],b=[];
+     for(var a=0;a<m;a++){var row=[];
+       for(var c=0;c<m;c++){var s=0,sa=sourceFreqs[idx[a]],sc=sourceFreqs[idx[c]];
+         for(var t2=0;t2<n;t2++)s+=sa[t2]*sc[t2];row.push(2*s);}
+       row.push(1);A.push(row);
+       var st=0;for(var t3=0;t3<n;t3++)st+=sourceFreqs[idx[a]][t3]*target[t3];b.push(2*st);
+     }
+     A.push(idx.map(function(){return 1;}).concat([0]));b.push(1);
+     var sol=solveLinear(A,b);if(!sol)continue;
+     wSub=sol.slice(0,m);
+   }
+   if(wSub.some(function(w){return w<-1e-9;}))continue;
+   var w=new Array(k).fill(0);
+   idx.forEach(function(id,i){w[id]=Math.max(0,wSub[i]);});
+   var sw=w.reduce(function(s,v){return s+v;},0);w=w.map(function(v){return v/sw;});
+   var rss=rssOf(target,sourceFreqs,w);
+   if(!best||rss<best.rss)best={weights:w,rss:rss};
+ }
+ best.fitted=fittedOf(sourceFreqs,best.weights);
+ best.rmse=Math.sqrt(best.rss/n);best.n=n;best.k=k;
+ best.score=n*Math.log(Math.max(best.rss,1e-15)/n)+2*k;
+ return best;
+}
+function fittedOf(sourceFreqs,w){
+ var n=sourceFreqs[0].length,out=new Float64Array(n);
+ for(var s=0;s<n;s++){var v=0;for(var i=0;i<w.length;i++)v+=w[i]*sourceFreqs[i][s];out[s]=v;}
+ return out;
+}
+function rssOf(target,sourceFreqs,w){
+ var fit=fittedOf(sourceFreqs,w),rss=0;
+ for(var s=0;s<target.length;s++){var d=target[s]-fit[s];rss+=d*d;}
+ return rss;
+}
+function weightSEs(target,sourceFreqs,nBlocks){
+ nBlocks=nBlocks||20;var k=sourceFreqs.length,n=target.length;
+ var blockSize=Math.ceil(n/nBlocks),reps=[];
+ for(var b=0;b<nBlocks;b++){
+   var idx=[];for(var i=0;i<n;i++)if(Math.floor(i/blockSize)!==b)idx.push(i);
+   reps.push(fitAdmixture(sub(target,idx),sourceFreqs.map(function(s){return sub(s,idx);})).weights);
+ }
+ var ses=[];
+ for(var j=0;j<k;j++){
+   var vals=reps.map(function(r){return r[j];}),m=mean(vals),ss=0;
+   vals.forEach(function(v){ss+=(v-m)*(v-m);});
+   ses.push(Math.sqrt((nBlocks-1)*ss/nBlocks));
+ }
+ return ses;
+}
+function compareModels(target,freqs,models){
+ return models.map(function(model){
+   var fit=fitAdmixture(target,model.map(function(id){return freqs[id];}));
+   return {sources:model.slice(),weights:fit.weights,rss:fit.rss,rmse:fit.rmse,score:fit.score,k:model.length};
+ }).sort(function(a,b){return a.score-b.score;});
+}
+window.__app={POPS:POPS,OUTGROUP:OUTGROUP,simulateSources:simulateSources,makeTarget:makeTarget,
+ f3:f3,f4:f4,fitAdmixture:fitAdmixture,compareModels:compareModels,weightSEs:weightSEs,
+ jackknifeSE:jackknifeSE,solveLinear:solveLinear,rssOf:rssOf,mulberry32:mulberry32};
+
+/* ---------- UI ---------- */
+var $=function(id){return document.getElementById(id);};
+var seed=7,trueW={whg:0.15,eef:0.45,steppe:0.40,chg:0,iran:0,ane:0};
+var chosen={whg:true,eef:true,steppe:true,chg:false,iran:false,ane:false};
+function popName(id){var p=POPS.filter(function(x){return x.id===id;})[0];return p?p.name:id;}
+function popColor(id){var p=POPS.filter(function(x){return x.id===id;})[0];return p?p.color:"#999";}
+POPS.forEach(function(p){
+ var lab=document.createElement("label");
+ lab.innerHTML=p.name+' <b id="tw-'+p.id+'"></b>';
+ var inp=document.createElement("input");
+ inp.type="range";inp.min=0;inp.max=1;inp.step=0.05;inp.value=trueW[p.id];inp.id="ts-"+p.id;
+ inp.addEventListener("input",function(){trueW[p.id]=parseFloat(inp.value);update();});
+ $("trueSliders").appendChild(lab);$("trueSliders").appendChild(inp);
+ var chk=document.createElement("label");chk.className="chk";
+ chk.innerHTML='<input type="checkbox" id="src-'+p.id+'"'+(chosen[p.id]?" checked":"")+'><span class="sw" style="background:'+p.color+'"></span>'+p.name;
+ $("sourceChecks").appendChild(chk);
+ chk.querySelector("input").addEventListener("change",function(){chosen[p.id]=this.checked;update();});
+ ["f4a","f4b"].forEach(function(selId){
+   var o=document.createElement("option");o.value=p.id;o.textContent=p.name;$(selId).appendChild(o);
+ });
+});
+$("f4a").value="whg";$("f4b").value="steppe";
+function stackHTML(weightsById){
+ return POPS.filter(function(p){return (weightsById[p.id]||0)>0.004;}).map(function(p){
+   var pct=weightsById[p.id]*100;
+   return '<div style="width:'+pct+'%;background:'+p.color+'" title="'+p.name+'">'+(pct>=9?p.id.toUpperCase()+" "+pct.toFixed(0)+"%":"")+'</div>';
+ }).join("")||'<div style="width:100%;background:#555;color:#fff">（無）</div>';
+}
+function drawScatter(target,fitted){
+ var cv=$("scatter"),ctx=null;
+ try{ctx=cv&&cv.getContext?cv.getContext("2d"):null;}catch(e){ctx=null;}
+ if(!ctx)return;
+ var W=cv.width,H=cv.height,pad=44;
+ ctx.clearRect(0,0,W,H);
+ ctx.strokeStyle="#382c5c";ctx.fillStyle="#b3a6cf";ctx.font="12px system-ui";ctx.textAlign="center";
+ for(var g=0;g<=4;g++){var v=g/4,x=pad+v*(W-2*pad),y=H-pad-v*(H-2*pad);
+   ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,H-pad);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(W-pad,y);ctx.stroke();
+   ctx.fillText(v.toFixed(2),x,H-pad+18);ctx.fillText(v.toFixed(2),pad-20,y+4);}
+ ctx.strokeStyle="#7ee0c3";ctx.lineWidth=2;ctx.setLineDash([6,5]);
+ ctx.beginPath();ctx.moveTo(pad,H-pad);ctx.lineTo(W-pad,pad);ctx.stroke();ctx.setLineDash([]);
+ ctx.fillStyle="rgba(199,146,234,0.55)";
+ var step=Math.max(1,Math.floor(target.length/900));
+ for(var i=0;i<target.length;i+=step){
+   var px=pad+clamp(fitted[i],0,1)*(W-2*pad),py=H-pad-clamp(target[i],0,1)*(H-2*pad);
+   ctx.beginPath();ctx.arc(px,py,2.2,0,7);ctx.fill();
+ }
+ ctx.fillStyle="#efeaf8";ctx.font="600 13px system-ui";
+ ctx.fillText("模型擬合頻率 →",W/2,H-8);
+ ctx.save();ctx.translate(14,H/2);ctx.rotate(-Math.PI/2);ctx.fillText("觀測頻率 →",0,0);ctx.restore();
+}
+function update(){
+ var nSnp=parseInt($("nSnp").value,10),noise=parseFloat($("noise").value);
+ $("nSnpV").textContent=nSnp;$("noiseV").textContent=noise.toFixed(3);
+ var sumTrue=POPS.reduce(function(s,p){return s+trueW[p.id];},0)||1;
+ var normTrue={};POPS.forEach(function(p){normTrue[p.id]=trueW[p.id]/sumTrue;
+   $("tw-"+p.id).textContent=(normTrue[p.id]*100).toFixed(0)+"%";});
+ var freqs=simulateSources(nSnp,seed);
+ var target=makeTarget(freqs,normTrue,noise,seed+1000);
+ var srcIds=POPS.filter(function(p){return chosen[p.id];}).map(function(p){return p.id;});
+ if(srcIds.length<2){srcIds=["whg","eef"];chosen.whg=chosen.eef=true;
+   $("src-whg").checked=$("src-eef").checked=true;}
+ var fit=fitAdmixture(target,srcIds.map(function(id){return freqs[id];}));
+ var ses=weightSEs(target,srcIds.map(function(id){return freqs[id];}),16);
+ var est={};srcIds.forEach(function(id,i){est[id]=fit.weights[i];});
+ $("trueStack").innerHTML=stackHTML(normTrue);
+ $("estStack").innerHTML=stackHTML(est);
+ $("weightTable").innerHTML="<table><tr><th>來源</th><th>真實</th><th>估計 ± SE</th><th>誤差</th></tr>"+
+  srcIds.map(function(id,i){
+    return "<tr><td>"+popName(id)+"</td><td>"+(normTrue[id]*100).toFixed(1)+"%</td><td>"+
+      (fit.weights[i]*100).toFixed(1)+"% ± "+(ses[i]*100).toFixed(1)+"</td><td>"+
+      ((fit.weights[i]-normTrue[id])*100>=0?"+":"")+((fit.weights[i]-normTrue[id])*100).toFixed(1)+"</td></tr>";
+  }).join("")+"</table>";
+ var sigma2=Math.max(noise*noise,1e-6);
+ $("stRmse").textContent=fit.rmse.toFixed(4);
+ $("stChi").textContent=(fit.rss/(sigma2*(nSnp-srcIds.length))).toFixed(2);
+ var f3v=f3(target,freqs[srcIds[0]],freqs[srcIds[1]]);
+ $("stF3").textContent=f3v.toFixed(4);
+ $("stF3lab").textContent="f₃(目標; "+srcIds[0].toUpperCase()+", "+srcIds[1].toUpperCase()+")"+(f3v<0?"（負值⇒混合證據）":"");
+ var a=$("f4a").value,b=$("f4b").value;
+ var f4v=f4(target,freqs[a],freqs[b],freqs.out);
+ var f4se=jackknifeSE(nSnp,20,function(idx){
+   return f4(sub(target,idx),sub(freqs[a],idx),sub(freqs[b],idx),sub(freqs.out,idx));});
+ var z=f4se>0?f4v/f4se:0;
+ $("stF4").innerHTML=z.toFixed(1)+(Math.abs(z)>3?' <span class="sig">*</span>':"");
+ $("stF4lab").textContent="f₄(目標,"+a.toUpperCase()+";"+b.toUpperCase()+",外群) Z 分數";
+ var chi=fit.rss/(sigma2*(nSnp-srcIds.length));
+ $("verdict").textContent=chi<1.6?
+   "✅ 模型可接受：殘差與抽樣噪聲同量級，估計比例接近真實值。":
+   "⚠️ 模型擬合不良（χ²/df = "+chi.toFixed(1)+"）：殘差遠大於噪聲，通常代表漏了真實祖源成分，或來源族群選錯。試著勾選缺失的來源。";
+ drawScatter(target,fit.fitted);
+ var models=[["whg","eef"],["whg","eef","steppe"],["eef","steppe"],["whg","steppe"],
+   ["whg","eef","chg"],["whg","eef","steppe","chg"],["eef","iran","ane"],["whg","eef","iran"]];
+ var ranked=compareModels(target,freqs,models);
+ $("modelTable").innerHTML="<table><tr><th>模型（來源）</th><th>權重</th><th>RMSE</th><th>分數</th></tr>"+
+  ranked.map(function(m,i){
+    return '<tr class="'+(i===0?"best":"")+'"><td>'+(i===0?"👑 ":"")+m.sources.map(function(id){return id.toUpperCase();}).join(" + ")+
+     "</td><td>"+m.weights.map(function(w){return (w*100).toFixed(0)+"%";}).join(" / ")+
+     "</td><td>"+m.rmse.toFixed(4)+"</td><td>"+m.score.toFixed(0)+"</td></tr>";
+  }).join("")+"</table>";
+}
+["nSnp","noise"].forEach(function(id){$(id).addEventListener("input",update);});
+["f4a","f4b"].forEach(function(id){$(id).addEventListener("change",update);});
+$("regen").addEventListener("click",function(){seed+=131;update();});
+update();
+})();
+</script>
+</body>
+</html>
